@@ -41,6 +41,7 @@ body {
   height: 100dvh;
 }
 #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+header, main, .music, .reset { position: relative; z-index: 1; }
 body > *:not(#snow):not(#confetti) { position: relative; z-index: 1; }
 header { text-align: center; padding: 14px 0 8px; flex: 0 0 auto; }
 h1 { font-family: var(--display); font-weight: 700; font-size: 28px; letter-spacing: 0.06em; margin: 0; color: var(--gold); text-wrap: balance; }
@@ -52,8 +53,8 @@ h1 { font-family: var(--display); font-weight: 700; font-size: 28px; letter-spac
 }
 .card {
   display: grid; grid-template-columns: minmax(0, 1fr) 46px; gap: 8px; align-items: center;
-  position: relative; background: #fff; color: #2b2b2b; border: 2px solid #1f7a3a; border-radius: 12px;
-  padding: 22px 10px 8px; min-height: 0; overflow: hidden; cursor: pointer; text-align: left; color: inherit; font: inherit; width: 100%; height: 100%;
+  position: relative; background: #fff; color: #2b2b2b; border: 6px solid #1f7a3a; border-radius: 12px;
+  padding: 22px 10px 8px; min-height: 0; overflow: visible; cursor: pointer; text-align: left; color: inherit; font: inherit; width: 100%; height: 100%;
   transition: transform .15s ease, border-color .2s ease, background .2s ease;
 }
 @media (max-width: 760px) {
@@ -63,6 +64,8 @@ h1 { font-family: var(--display); font-weight: 700; font-size: 28px; letter-spac
 .card:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .card.no-pic { grid-template-columns: minmax(0, 1fr); }
 .card::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 8px; background: linear-gradient(90deg, #b8891f, #f4d77a, #b8891f); pointer-events: none; }
+.card .bow { position: absolute; top: -10px; right: -10px; width: 42px; height: 32px; z-index: 2; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.card .title, .card .task, .card .day, .card .hint { position: relative; z-index: 1; }
 .card:hover:not(.is-locked) { transform: translateY(-2px); }
 .card.is-locked { cursor: default; opacity: .5; }
 .card.is-available { border-color: #1f7a3a; box-shadow: 0 0 0 2px rgba(31,122,58,.35), 0 6px 20px rgba(0,0,0,.25); }
@@ -93,7 +96,7 @@ h1 { font-family: var(--display); font-weight: 700; font-size: 28px; letter-spac
 <header>
   <h1>Адвент-календарь для Новогоднего настроения прекрасной Крис 🎄</h1>
   <p class="sub">Одна карточка в день, с 12 по 31 декабря</p>
-  <button class="music" id="music" type="button" aria-pressed="false">Включить музыку</button>
+  <button class="music" id="music" type="button" aria-pressed="true">Выключить музыку</button>
 </header>
 
 <main class="list" id="list" aria-label="Задания на декабрь"></main>
@@ -101,8 +104,12 @@ h1 { font-family: var(--display); font-weight: 700; font-size: 28px; letter-spac
 <canvas id="confetti" aria-hidden="true"></canvas>
 
 <script>
-// Girl picture for the right side of each card. Set this to the image URL later.
-const GIRL_IMAGE = "";
+// Each day has its own picture: images/1.webp is day 12, images/20.webp is day 31.
+function pictureFor(day) {
+  return "images/" + (day - 11) + ".webp";
+}
+// Red bow with a gold knot, pinned to the top-right corner of every card.
+const BOW = '<svg class="bow" viewBox="0 0 42 32" aria-hidden="true"><path d="M21 16 C12 2 2 6 5 16 C2 26 12 30 21 16Z" fill="#c4202c"/><path d="M21 16 C30 2 40 6 37 16 C40 26 30 30 21 16Z" fill="#c4202c"/><path d="M21 16 L13 27 L17 30 Z" fill="#8f1520"/><path d="M21 16 L29 27 L25 30 Z" fill="#8f1520"/><circle cx="21" cy="16" r="3.6" fill="#e3bf6a"/></svg>';
 const STORAGE_KEY = "knight-advent-2026";
 const YEAR = 2026;
 
@@ -201,17 +208,12 @@ function render() {
 
     const pic = document.createElement("div");
     pic.className = "pic";
-    if (GIRL_IMAGE) {
-      const img = document.createElement("img");
-      img.src = GIRL_IMAGE;
-      img.alt = "";
-      pic.appendChild(img);
-    } else {
-      const ph = document.createElement("span");
-      ph.textContent = "фото";
-      pic.appendChild(ph);
-    }
+    const img = document.createElement("img");
+    img.src = pictureFor(day);
+    img.alt = "";
+    pic.appendChild(img);
 
+    card.insertAdjacentHTML("beforeend", BOW);
     card.appendChild(info);
     if (stage >= 1 && available) {
       card.appendChild(pic);
@@ -348,22 +350,44 @@ function startSnow() {
 }
 startSnow();
 
-// Background music: browsers block autoplay, so it starts on the first button press.
+// Background music is on by default. Browsers may block autoplay with sound,
+// so if that happens it starts on the visitor's first click or key press.
 const music = new Audio("music/carol.mp3");
 music.loop = true;
 music.volume = 0.4;
 const musicBtn = document.getElementById("music");
-musicBtn.addEventListener("click", () => {
-  const on = musicBtn.getAttribute("aria-pressed") !== "true";
-  if (on) {
-    music.play().catch(() => { /* playback refused: stay off */ });
-    musicBtn.textContent = "Выключить музыку";
+let musicOn = true;
+
+function showMusicState() {
+  musicBtn.textContent = musicOn ? "Выключить музыку" : "Включить музыку";
+  musicBtn.setAttribute("aria-pressed", String(musicOn));
+}
+
+function armMusicOnInteraction() {
+  const start = () => {
+    document.removeEventListener("pointerdown", start);
+    document.removeEventListener("keydown", start);
+    if (musicOn) music.play().catch(() => {});
+  };
+  document.addEventListener("pointerdown", start);
+  document.addEventListener("keydown", start);
+}
+
+function applyMusic() {
+  showMusicState();
+  if (musicOn) {
+    music.play().catch(() => armMusicOnInteraction());
   } else {
     music.pause();
-    musicBtn.textContent = "Включить музыку";
   }
-  musicBtn.setAttribute("aria-pressed", String(on));
+}
+
+musicBtn.addEventListener("click", () => {
+  musicOn = !musicOn;
+  applyMusic();
 });
+
+applyMusic();
 
 render();
 </script>
